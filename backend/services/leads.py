@@ -29,15 +29,19 @@ class IdempotencyConflict(APIException):
 
 
 def _leads(member, *extra_fields):
-    return member.visible_leads().select_related("owner__user").only(
-        *LEAD_FIELDS,
-        *extra_fields,
-        "version",
-        "created_at",
-        "updated_at",
-        "owner__user__username",
-        "owner__user__first_name",
-        "owner__user__last_name",
+    return (
+        member.visible_leads()
+        .select_related("owner__user")
+        .only(
+            *LEAD_FIELDS,
+            *extra_fields,
+            "version",
+            "created_at",
+            "updated_at",
+            "owner__user__username",
+            "owner__user__first_name",
+            "owner__user__last_name",
+        )
     )
 
 
