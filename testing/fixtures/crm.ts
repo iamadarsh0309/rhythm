@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext } from '@playwright/test';
 import { json, session } from '../contracts/http.js';
 
+const summit = { name: 'Summit', plan: 'starter' };
 const accounts = {
-  alex: { name: 'Alex Morgan', workspace: { name: 'Northstar', plan: 'free' } },
-  sam: { name: 'Sam Rivera', workspace: { name: 'Summit', plan: 'starter' } },
+  alex: { name: 'Alex Morgan', role: expect.stringMatching(/\S/), workspace: { name: 'Northstar', plan: 'free' } },
+  sam: { name: 'Sam Rivera', role: 'salesperson', workspace: summit },
+  jules: { name: 'Jules Park', role: 'manager', workspace: summit },
+  casey: { name: 'Casey Lane', role: 'salesperson', workspace: summit },
 };
 
 export function sampleLead() {
@@ -30,10 +33,11 @@ export async function write(
   method: 'POST' | 'PATCH' | 'DELETE',
   path: string,
   data?: object,
+  headers: Record<string, string> = {},
 ) {
   return request.fetch(path, {
     method,
-    headers: { 'X-CSRFToken': await csrf(request) },
+    headers: { ...headers, 'X-CSRFToken': await csrf(request) },
     data,
   });
 }
@@ -41,10 +45,11 @@ export async function write(
 export async function login(request: APIRequestContext, username: keyof typeof accounts) {
   expect(await json(request.get(session))).toMatchObject({ demo: true, user: null });
   const anonymousToken = await csrf(request);
+  const { name, role, workspace } = accounts[username];
   const identity = {
     demo: true,
-    user: { username, name: accounts[username].name },
-    workspace: accounts[username].workspace,
+    user: { username, name, role },
+    workspace,
   };
   const response = write(request, 'POST', session, { username, password: 'demo-local' });
   expect(await json(response)).toMatchObject(identity);

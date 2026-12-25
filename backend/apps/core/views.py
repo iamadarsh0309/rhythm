@@ -30,7 +30,11 @@ class HealthView(JSONView):
 def _session(member=None):
     payload = {"demo": settings.DEMO_MODE, "user": None}
     if member is not None:
-        payload["user"] = {"name": member.display_name, "username": member.user.get_username()}
+        payload["user"] = {
+            "name": member.display_name,
+            "username": member.user.get_username(),
+            "role": member.role,
+        }
         payload["workspace"] = {
             "name": member.workspace.name,
             "plan": member.workspace.subscription.plan,

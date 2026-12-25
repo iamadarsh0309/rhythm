@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { api, leads, session } from '../contracts/http.js';
+import { expect, test, type Page, type Request } from '@playwright/test';
+import { api, leads, session, uuid } from '../contracts/http.js';
 import { login, sampleLead } from '../fixtures/crm.js';
 
 async function capTraffic(page: Page, user: 'alex' | 'sam') {
@@ -31,19 +31,28 @@ async function fillLeadForm(page: Page) {
   return lead;
 }
 
-async function submit(page: Page, button: string, path: string) {
+async function retrySubmission(page: Page, button: string, path: string) {
+  const action = page.getByRole('button', { name: button, exact: true });
+  const matches = (r: Request) => r.method() === 'POST' && new URL(r.url()).pathname === path;
+  // Drop only the first attempt in the browser; just one write reaches the shared service.
+  await page.route(path, route => route.abort('failed'), { times: 1 });
+  const [failed] = await Promise.all([page.waitForEvent('requestfailed', matches), action.click()]);
+  const key = failed.headers()['idempotency-key'];
+  expect(key).toEqual(uuid);
   const [response] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === path),
-    page.getByRole('button', { name: button, exact: true }).click(),
+    page.waitForResponse(r => matches(r.request())),
+    action.click(),
   ]);
   expect(response.status(), path).toBe(201);
+  expect(response.request().headers()['idempotency-key']).toBe(key);
+  expect(response.request().postDataJSON()).toEqual(failed.postDataJSON());
   return response.json();
 }
 
-test('Alex creates and finds a lead, then reopens a saved call at the detail URL', async ({ page }) => {
+test('Alex retries lead and call submissions with stable keys and reopens the saved call', async ({ page }) => {
   await capTraffic(page, 'alex');
   const lead = await fillLeadForm(page);
-  const created = await submit(page, 'Create lead', leads);
+  const created = await retrySubmission(page, 'Create lead', leads);
   expect(created).toMatchObject({ name: lead.name, email: lead.email, company: lead.company, owner: 'Alex Morgan' });
 
   await page.goto('/');
@@ -61,7 +70,7 @@ test('Alex creates and finds a lead, then reopens a saved call at the detail URL
   await page.getByRole('button', { name: 'Log call', exact: true }).click();
   const note = `Send a sample catalogue to ${lead.company}.`;
   await page.getByLabel('Notes', { exact: true }).fill(note);
-  await submit(page, 'Save call', `${leads}${created.id}/calls/`);
+  await retrySubmission(page, 'Save call', `${leads}${created.id}/calls/`);
   await expect(page.getByText(note, { exact: true })).toBeVisible();
 
   const detailURL = page.url();

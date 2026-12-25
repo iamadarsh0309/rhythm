@@ -1,16 +1,17 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connections, transaction
 from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from rest_framework.test import APIClient
 
-from apps.leads.models import Lead
+from apps.leads.models import Call, Lead
 from apps.subscriptions.models import Subscription
 from apps.subscriptions.plans import PLAN_LIMITS
-from services.leads import create_lead
+from services.leads import LeadWrite, VersionConflict, create_lead
 from services.usage import PlanLimit, RateLimited, consume_request, usage_for
 from services.workspaces import add_member, create_workspace, membership_for
 
@@ -86,7 +87,9 @@ class CapacityTests(TestCase):
         usage = self.client.get(USAGE).json()
         self.assertEqual(usage["used"]["leads"], 2)
         self.assertEqual(usage["limits"]["leads"], 1)
-        response = self.client.patch(f"{LEADS}{lead.pk}/", {"status": "lost"}, format="json")
+        response = self.client.patch(
+            f"{LEADS}{lead.pk}/", {"version": lead.version, "status": "lost"}, format="json"
+        )
         self.assertEqual(response.status_code, 200)
         with self.assertRaises(PlanLimit):
             create_lead(self.member, name="Overflow")
@@ -147,6 +150,41 @@ class RequestWindowTests(TestCase):
 @skipUnlessDBFeature("has_select_for_update")
 class ConcurrentLimitsTests(TransactionTestCase):
     """Use real commits and independent PostgreSQL connections for competing writers."""
+
+    @patch.dict(PLAN_LIMITS["free"], leads=1)
+    def test_replay_at_capacity_and_competing_versions(self):
+        member = add_member(
+            create_workspace("Summit"), get_user_model().objects.create_user(username="sam")
+        )
+        key = uuid4()
+        barrier = Barrier(2, timeout=10)
+
+        def save(company):
+            try:
+                barrier.wait()
+                lead = create_lead(member, name="Casey", idempotency_key=key)
+                target = LeadWrite(member, lead.pk)
+                barrier.wait()  # Both editors have opened version 1.
+                call = target.log_call(
+                    outcome="Connected", note="Send details", idempotency_key=key
+                )
+                try:
+                    target.update(version=1, company=company)
+                except VersionConflict:
+                    return lead.pk, call.pk, False
+                return lead.pk, call.pk, True
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(save, ("Studio", "Mill")))
+        first, second = results
+        self.assertEqual(first[:2], second[:2])
+        self.assertNotEqual(first[2], second[2])
+        replay = create_lead(member, name="Casey", idempotency_key=key)
+        self.assertEqual(replay.version, 2)
+        self.assertEqual(replay.company, "Studio" if first[2] else "Mill")
+        self.assertEqual((Lead.objects.count(), Call.objects.count()), (1, 1))
 
     @patch.dict(PLAN_LIMITS["free"], requests_per_minute=1, leads=1)
     @patch("services.usage.time", return_value=180)

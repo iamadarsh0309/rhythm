@@ -3,7 +3,7 @@ from django.db import transaction
 
 from apps.subscriptions.models import Subscription
 from apps.subscriptions.plans import PLAN_LIMITS
-from apps.workspaces.models import Workspace, WorkspaceMember
+from apps.workspaces.models import Role, Workspace, WorkspaceMember
 
 from .usage import check_capacity
 
@@ -27,6 +27,8 @@ def create_workspace(name, plan="free"):
 
 
 @transaction.atomic
-def add_member(workspace, user):
+def add_member(workspace, user, *, role=Role.SALESPERSON):
+    if role not in Role.values:
+        raise ValueError("Unknown workspace role.")
     check_capacity(workspace.pk, "users")
-    return WorkspaceMember.objects.create(workspace=workspace, user=user)
+    return WorkspaceMember.objects.create(workspace=workspace, user=user, role=role)
