@@ -1,0 +1,14 @@
+{
+  "name": "crm2-acceptance",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3"
+  }
+}

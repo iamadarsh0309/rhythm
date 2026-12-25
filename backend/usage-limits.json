@@ -1,0 +1,26 @@
+{
+  "free": {
+    "users": 2, "leads": 500, "contacts": 500, "active_deals": 50,
+    "pipelines": 1, "storage_bytes": 100000000, "requests_per_minute": 30,
+    "emails_per_month": 100, "automations_per_month": 0, "rows_per_import": 100,
+    "fields_per_object": 3, "concurrent_jobs": 1, "custom_reports": 0
+  },
+  "starter": {
+    "users": 5, "leads": 5000, "contacts": 5000, "active_deals": 500,
+    "pipelines": 3, "storage_bytes": 2000000000, "requests_per_minute": 60,
+    "emails_per_month": 2000, "automations_per_month": 1000, "rows_per_import": 1000,
+    "fields_per_object": 10, "concurrent_jobs": 2, "custom_reports": 5
+  },
+  "pro": {
+    "users": 20, "leads": 50000, "contacts": 50000, "active_deals": 5000,
+    "pipelines": 10, "storage_bytes": 20000000000, "requests_per_minute": 120,
+    "emails_per_month": 20000, "automations_per_month": 10000, "rows_per_import": 10000,
+    "fields_per_object": 50, "concurrent_jobs": 5, "custom_reports": 25
+  },
+  "business": {
+    "users": 100, "leads": 250000, "contacts": 250000, "active_deals": 25000,
+    "pipelines": 50, "storage_bytes": 100000000000, "requests_per_minute": 300,
+    "emails_per_month": 100000, "automations_per_month": 100000, "rows_per_import": 50000,
+    "fields_per_object": 200, "concurrent_jobs": 10, "custom_reports": 100
+  }
+}

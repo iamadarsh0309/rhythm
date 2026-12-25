@@ -1,0 +1,251 @@
+openapi: 3.1.0
+info:
+  title: CRM2 API
+  version: 0.1.0
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /health/:
+    get:
+      security: []
+      responses:
+        '200':
+          description: The API and database are available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                properties:
+                  status: {const: ok}
+                  database: {const: ok}
+        '503': {description: Database unavailable}
+  /session/:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Session information and a csrftoken cookie for subsequent writes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+    post:
+      security: [{csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password, writeOnly: true}
+      responses:
+        '200':
+          description: Signed in; read the rotated CSRF cookie before the next write.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      security: [{session: [], csrf: []}]
+      responses:
+        '204': {description: Signed out}
+        default: {$ref: '#/components/responses/Error'}
+  /usage/:
+    get:
+      responses:
+        '200':
+          description: Workspace capacity and current usage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan, limits, used]
+                properties:
+                  plan: {$ref: '#/components/schemas/Plan'}
+                  limits:
+                    type: object
+                    required: [users, leads, requests_per_minute]
+                    additionalProperties: {type: integer, minimum: 0}
+                  used:
+                    type: object
+                    required: [users, leads]
+                    additionalProperties: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
+  /leads/:
+    get:
+      parameters:
+        - {in: query, name: q, schema: {type: string}}
+        - {in: query, name: status, schema: {$ref: '#/components/schemas/Status'}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+        - {in: query, name: page_size, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - in: query
+          name: sort
+          schema:
+            enum: [name, -name, created_at, -created_at, updated_at, -updated_at]
+            default: -created_at
+      responses:
+        '200':
+          description: Visible leads on the requested page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results, page, page_size]
+                properties:
+                  count: {type: integer, minimum: 0}
+                  page: {type: integer, minimum: 1}
+                  page_size: {type: integer, minimum: 1, maximum: 100}
+                  results:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Lead'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/LeadInput'}
+                - {required: [name]}
+      responses:
+        '201': {$ref: '#/components/responses/Lead'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /leads/{id}/:
+    parameters:
+      - {$ref: '#/components/parameters/LeadId'}
+    get:
+      responses:
+        '200':
+          description: Lead and its 25 most recent calls.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Lead'}
+                  - type: object
+                    required: [calls]
+                    properties:
+                      calls:
+                        type: array
+                        maxItems: 25
+                        items: {$ref: '#/components/schemas/Call'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeadInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Lead'}
+        default: {$ref: '#/components/responses/Error'}
+  /leads/{id}/calls/:
+    parameters:
+      - {$ref: '#/components/parameters/LeadId'}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CallInput'}
+      responses:
+        '201':
+          description: Recorded a call.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Call'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, name: crm2_session, in: cookie}
+    csrf: {type: apiKey, name: X-CSRFToken, in: header}
+  parameters:
+    LeadId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Lead:
+      description: Saved lead.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Lead'}
+    Error:
+      description: Request failed. Check code for plan_limit (409) or rate_limited (429).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: {type: string}
+              message: {type: string}
+  schemas:
+    Plan:
+      enum: [free, starter, pro, business]
+    Status:
+      enum: [new, contacted, qualified, lost]
+    Session:
+      type: object
+      required: [demo, user]
+      properties:
+        demo: {type: boolean}
+        user:
+          type: [object, 'null']
+          required: [name, username]
+          properties:
+            name: {type: string}
+            username: {type: string}
+        workspace:
+          type: object
+          required: [name, plan]
+          properties:
+            name: {type: string}
+            plan: {$ref: '#/components/schemas/Plan'}
+    LeadInput:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        company: {type: string, maxLength: 200}
+        email: {type: string, maxLength: 254}
+        phone: {type: string, maxLength: 40}
+        source: {enum: [Website, Referral, LinkedIn, Event, Other]}
+        status: {$ref: '#/components/schemas/Status'}
+    Lead:
+      allOf:
+        - {$ref: '#/components/schemas/LeadInput'}
+        - type: object
+          required: [id, name, company, email, phone, source, status, owner, created_at, updated_at]
+          properties:
+            id: {type: string, format: uuid}
+            owner: {type: string}
+            created_at: {type: string, format: date-time}
+            updated_at: {type: string, format: date-time}
+    CallInput:
+      type: object
+      required: [outcome, note]
+      properties:
+        outcome: {enum: [Connected, No answer, Voicemail]}
+        note: {type: string, maxLength: 2000}
+    Call:
+      allOf:
+        - {$ref: '#/components/schemas/CallInput'}
+        - type: object
+          required: [id, actor, note, created_at]
+          properties:
+            id: {type: string, format: uuid}
+            actor: {type: string}
+            created_at: {type: string, format: date-time}
