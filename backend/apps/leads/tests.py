@@ -20,8 +20,10 @@ class LeadTests(TestCase):
     def setUpTestData(cls):
         users = get_user_model().objects
         cls.user = users.create_user(username="alex", first_name="Alex", last_name="Morgan")
-        cls.member = add_member(create_workspace("Northstar"), cls.user)
-        cls.teammate = add_member(cls.member.workspace, users.create_user(username="river"))
+        cls.member = add_member(create_workspace("Northstar"), cls.user, role="manager")
+        cls.teammate = add_member(
+            cls.member.workspace, users.create_user(username="river"), role="manager"
+        )
         cls.outsider = add_member(create_workspace("Bellflower"), users.create_user(username="kit"))
         cls.lead = create_lead(cls.member, name="Casey", email="casey@example.test")
         cls.detail = f"{LEADS}{cls.lead.pk}/"
@@ -55,6 +57,7 @@ class LeadTests(TestCase):
             {k: v for k, v in lead.items() if k not in ("id", "created_at", "updated_at")},
             {
                 "name": "Robin",
+                "version": 1,
                 "email": "",
                 "company": "",
                 "phone": "",
@@ -65,10 +68,11 @@ class LeadTests(TestCase):
         )
         url = f"{LEADS}{lead['id']}/"
         changes = {"company": "Indigo Mill", "source": "LinkedIn", "status": "qualified"}
-        patched = self.client.patch(url, changes, format="json")
+        patched = self.client.patch(url, {**changes, "version": lead["version"]}, format="json")
         self.assertEqual(patched.status_code, 200)
         self.assertEqual(
-            patched.json(), {**lead, **changes, "updated_at": patched.json()["updated_at"]}
+            patched.json(),
+            {**lead, **changes, "version": 2, "updated_at": patched.json()["updated_at"]},
         )
         self.assertEqual(self.client.get(url).json(), {**patched.json(), "calls": []})
 
@@ -106,7 +110,9 @@ class LeadTests(TestCase):
         lead = self.client.get(self.detail).json()
         self.assertEqual(lead["calls"], [call])
         self.assertEqual(lead["owner"], "Alex Morgan")
-        denied = self.client.patch(self.detail, {"owner": str(self.teammate.pk)}, format="json")
+        denied = self.client.patch(
+            self.detail, {"version": lead["version"], "owner": str(self.teammate.pk)}, format="json"
+        )
         self.assertEqual(denied.status_code, 400)
 
     def test_search_filter_sort_and_pagination(self):
@@ -164,7 +170,9 @@ class LeadTests(TestCase):
             with self.subTest(body=body):
                 self.assert_validation(self.client.post(LEADS, body, format="json"))
         for changes in ({}, {"phone": None}, {"name": "Taylor", "admin": True}):
-            self.assert_validation(self.client.patch(self.detail, changes, format="json"))
+            self.assert_validation(
+                self.client.patch(self.detail, {"version": 1, **changes}, format="json")
+            )
         for body in (
             {"outcome": "Connected"},
             {"outcome": "Busy", "note": ""},
