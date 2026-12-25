@@ -23,10 +23,16 @@ Only use fictional data in this demo.
 The local launcher enables demo mode, migrates a dedicated database and seeds
 the following accounts. The UI starts in Northstar. Sign out to try Summit.
 
-| Username | Demo password | Workspace | Plan |
-| --- | --- | --- | --- |
-| alex | demo-local | Northstar | Free |
-| sam | demo-local | Summit | Starter |
+| Username | Demo password | Workspace | Plan | Role |
+| --- | --- | --- | --- | --- |
+| alex | demo-local | Northstar | Free | Salesperson |
+| sam | demo-local | Summit | Starter | Salesperson |
+| jules | demo-local | Summit | Starter | Manager |
+| casey | demo-local | Summit | Starter | Salesperson |
+
+Salespeople see only their own leads; managers see the workspace's leads.
+Existing memberships migrate to salesperson. Only a freshly seeded Summit
+gets the two additional demo users. `make verify` always uses fresh data.
 
 When `initdb` and `pg_ctl` are on `PATH`, the launcher starts a private
 PostgreSQL cluster in `.local/postgres` with a user-only Unix socket. With
@@ -35,6 +41,11 @@ explicitly, use `CRM2_DB=postgres make dev` or `CRM2_DB=sqlite make dev`.
 These databases are independent. Stop the demo before running maintenance
 commands on the same PostgreSQL cluster. A new session key is generated on
 each launch. The local launcher is for development only.
+
+PostgreSQL needs `pg_trgm` (usually in the PostgreSQL contrib package).
+The migration enables it if absent. On a restricted server, have a database
+administrator enable the extension first. SQLite keeps the same substring
+search without the PostgreSQL index.
 
 ### Optional container database
 

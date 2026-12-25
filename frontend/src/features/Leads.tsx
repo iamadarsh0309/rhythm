@@ -41,8 +41,18 @@ export function Leads({
   const [created, setCreated] = useState(false)
   const searchField = useRef<HTMLInputElement>(null)
   const load = useCallback((signal: AbortSignal) => api.leads(query, signal), [query])
-  const { data, loading, error, retry } = useResource(load)
+  const { data: page, loading: pending, error, retry } = useResource(load)
   const full = !!usage && usage.used.leads >= usage.limits.leads
+  const lastPage = page ? Math.max(1, Math.ceil(page.count / page.page_size)) : 1
+  const outOfRange = page?.results.length === 0 && query.page > lastPage
+  const data = outOfRange ? undefined : page
+  const loading = pending || outOfRange
+
+  useEffect(() => {
+    if (outOfRange) {
+      setQuery(current => current === query ? { ...current, page: lastPage } : current)
+    }
+  }, [outOfRange, lastPage, query, setQuery])
 
   useEffect(() => {
     const q = search.trim()
@@ -214,7 +224,6 @@ export function Leads({
           close={selectedId ? close : () => setCreating(false)}
           onCreate={onCreate}
           onEdit={retry}
-          onCall={() => { if (query.sort.endsWith('updated_at')) retry() }}
           onLimit={refreshUsage}
         />
       )}

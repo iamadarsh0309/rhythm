@@ -127,6 +127,7 @@ export function Workspace({ account, onLogout }: { account: Account; onLogout: (
           <div className="profile-name">
             <strong className="truncate">{user.name}</strong>
             <span className="truncate">@{user.username}</span>
+            <span className="truncate">{capitalize(user.role)}</span>
           </div>
           <button className="icon-button" aria-label="Sign out" title="Sign out" disabled={signingOut} onClick={logout}>
             <LogOut size={17} />

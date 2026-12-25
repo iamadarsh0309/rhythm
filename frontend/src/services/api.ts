@@ -14,6 +14,7 @@ export type LeadFields = {
 }
 export type Lead = LeadFields & {
   id: string
+  version: number
   owner: string
   created_at: string
   updated_at: string
@@ -24,7 +25,7 @@ export type LeadDetail = Lead & { calls: Call[] }
 type LeadPage = { results: Lead[]; count: number; page: number; page_size: number }
 export type Account = {
   demo: boolean
-  user: { name: string; username: string }
+  user: { name: string; username: string; role: 'salesperson' | 'manager' }
   workspace: { name: string; plan: string }
 }
 export type Usage = {
@@ -55,13 +56,15 @@ function csrfToken() {
 type Options = {
   method?: 'POST' | 'PATCH' | 'DELETE'
   body?: object
+  idempotencyKey?: string
   signal?: AbortSignal
 }
 
-async function request<T>(path: string, { method, body, signal }: Options = {}): Promise<T> {
+async function request<T>(path: string, { method, body, idempotencyKey, signal }: Options = {}): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (method) headers.set('X-CSRFToken', csrfToken())
   if (body) headers.set('Content-Type', 'application/json')
+  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
   const response = await fetch(`/api/v1/${path}`, {
     method: method ?? 'GET',
     credentials: 'same-origin',
@@ -107,7 +110,10 @@ export const api = {
     return request<LeadPage>(`leads/?${params}`, { signal })
   },
   lead: (id: string, signal: AbortSignal) => request<LeadDetail>(leadPath(id), { signal }),
-  createLead: (body: LeadFields) => request<Lead>('leads/', { method: 'POST', body }),
-  editLead: (id: string, body: Partial<LeadFields>) => request<Lead>(leadPath(id), { method: 'PATCH', body }),
-  logCall: (id: string, body: NewCall) => request<Call>(`${leadPath(id)}calls/`, { method: 'POST', body }),
+  createLead: (body: LeadFields, idempotencyKey: string) =>
+    request<Lead>('leads/', { method: 'POST', body, idempotencyKey }),
+  editLead: ({ id, version }: Lead, changes: Partial<LeadFields>) =>
+    request<Lead>(leadPath(id), { method: 'PATCH', body: { ...changes, version } }),
+  logCall: (id: string, body: NewCall, idempotencyKey: string) =>
+    request<Call>(`${leadPath(id)}calls/`, { method: 'POST', body, idempotencyKey }),
 }

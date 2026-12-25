@@ -30,3 +30,13 @@ interaction and the **owner** identifies who created the lead. A **workspace**
 is the boundary for the sales team's records and subscription. Qualification
 is a status; conversion, scheduled tasks, calling providers and outbound
 messages belong to later roadmap phases.
+
+## Review a conflicting edit
+
+On a fresh demo, use two independent browser profiles (a regular and a
+private window work). Sign in as Sam and Jules respectively. Open one of
+Sam's leads in both profiles. Edit the company as Sam, then save a change
+to the phone as Jules. Save Sam's older draft. Check that the request
+returns 409, the draft survives, and the latest phone is shown. Reapply the
+draft and verify the new phone remains before saving. Sign in as Casey and
+check the same URL returns 404 even though all three users belong to Summit.

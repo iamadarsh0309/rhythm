@@ -1,7 +1,10 @@
 openapi: 3.1.0
 info:
   title: CRM2 API
-  version: 0.1.0
+  version: 0.2.0
+  description: |
+    Managers can access all leads in their workspace; salespeople can access
+    only their own. Hidden records return 404. Usage is workspace-wide.
 servers:
   - url: /api/v1
 security:
@@ -107,11 +110,14 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     post:
       security: [{session: [], csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
           application/json:
             schema:
+              unevaluatedProperties: false
               allOf:
                 - {$ref: '#/components/schemas/LeadInput'}
                 - {required: [name]}
@@ -141,19 +147,31 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     patch:
       security: [{session: [], csrf: []}]
+      description: Supply the last observed version and at least one editable field. A stale version returns 409 version_conflict.
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/LeadInput'}
+            schema:
+              type: object
+              minProperties: 2
+              required: [version]
+              properties:
+                version: {$ref: '#/components/schemas/Version'}
+              allOf:
+                - {$ref: '#/components/schemas/LeadInput'}
+              unevaluatedProperties: false
       responses:
         '200': {$ref: '#/components/responses/Lead'}
+        '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
   /leads/{id}/calls/:
     parameters:
       - {$ref: '#/components/parameters/LeadId'}
     post:
       security: [{session: [], csrf: []}]
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         required: true
         content:
@@ -165,12 +183,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Call'}
+        '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     session: {type: apiKey, name: crm2_session, in: cookie}
     csrf: {type: apiKey, name: X-CSRFToken, in: header}
   parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      schema: {type: string, format: uuid}
+      description: |
+        Optional per membership and operation (also per target lead for calls).
+        Retry with the same validated payload to get the same resource (201).
+        Reusing the key with different data returns 409 idempotency_conflict.
+        Omit for a new independent write.
     LeadId:
       name: id
       in: path
@@ -183,7 +211,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Lead'}
     Error:
-      description: Request failed. Check code for plan_limit (409) or rate_limited (429).
+      description: Check code for version_conflict, idempotency_conflict or plan_limit (409), or rate_limited (429).
       content:
         application/json:
           schema:
@@ -197,6 +225,9 @@ components:
       enum: [free, starter, pro, business]
     Status:
       enum: [new, contacted, qualified, lost]
+    Version:
+      type: integer
+      minimum: 1
     Session:
       type: object
       required: [demo, user]
@@ -204,10 +235,11 @@ components:
         demo: {type: boolean}
         user:
           type: [object, 'null']
-          required: [name, username]
+          required: [name, username, role]
           properties:
             name: {type: string}
             username: {type: string}
+            role: {enum: [salesperson, manager]}
         workspace:
           type: object
           required: [name, plan]
@@ -228,9 +260,10 @@ components:
       allOf:
         - {$ref: '#/components/schemas/LeadInput'}
         - type: object
-          required: [id, name, company, email, phone, source, status, owner, created_at, updated_at]
+          required: [id, version, name, company, email, phone, source, status, owner, created_at, updated_at]
           properties:
             id: {type: string, format: uuid}
+            version: {$ref: '#/components/schemas/Version'}
             owner: {type: string}
             created_at: {type: string, format: date-time}
             updated_at: {type: string, format: date-time}

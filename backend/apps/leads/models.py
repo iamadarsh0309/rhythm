@@ -29,6 +29,23 @@ class Outcome(models.TextChoices):
 LEAD_FIELDS = ("name", "email", "company", "phone", "source", "status")
 
 
+def _request_constraints(resource, *scope):
+    return [
+        models.UniqueConstraint(
+            fields=[*scope, "idempotency_key"],
+            condition=models.Q(idempotency_key__isnull=False),
+            name=f"{resource}_unique_request",
+        ),
+        models.CheckConstraint(
+            condition=(
+                models.Q(idempotency_key__isnull=True, request_fingerprint__isnull=True)
+                | models.Q(idempotency_key__isnull=False, request_fingerprint__isnull=False)
+            ),
+            name=f"{resource}_request_pair",
+        ),
+    ]
+
+
 class Lead(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(
@@ -43,6 +60,9 @@ class Lead(models.Model):
     phone = models.CharField(max_length=40, blank=True)
     source = models.CharField(max_length=16, choices=Source, default=Source.OTHER)
     status = models.CharField(max_length=16, choices=Status, default=Status.NEW)
+    version = models.PositiveBigIntegerField(default=1, editable=False)
+    idempotency_key = models.UUIDField(null=True, editable=False)
+    request_fingerprint = models.CharField(max_length=64, null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -54,6 +74,8 @@ class Lead(models.Model):
             models.Index(fields=["workspace", "status", "-created_at", "-id"]),
         ]
         constraints = [
+            *_request_constraints("lead", "owner"),
+            models.CheckConstraint(condition=models.Q(version__gte=1), name="lead_version"),
             models.CheckConstraint(condition=~models.Q(name=""), name="lead_nonempty_name"),
             models.CheckConstraint(
                 condition=models.Q(source__in=Source.values), name="lead_source"
@@ -73,12 +95,15 @@ class Call(models.Model):
     )
     outcome = models.CharField(max_length=16, choices=Outcome)
     note = models.CharField(max_length=2000, blank=True)
+    idempotency_key = models.UUIDField(null=True, editable=False)
+    request_fingerprint = models.CharField(max_length=64, null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         indexes = [models.Index(fields=["lead", "-created_at", "-id"])]
         constraints = [
+            *_request_constraints("call", "actor", "lead"),
             models.CheckConstraint(
                 condition=models.Q(outcome__in=Outcome.values), name="call_outcome"
-            )
+            ),
         ]

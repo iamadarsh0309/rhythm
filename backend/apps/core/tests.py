@@ -1,6 +1,8 @@
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import OperationalError
 from django.test import TestCase, override_settings
@@ -73,7 +75,7 @@ class SessionTests(TestCase):
         login = client.post(SESSION, CREDENTIALS, format="json", HTTP_X_CSRFTOKEN=token)
         expected = {
             "demo": True,
-            "user": {"name": "Alex Morgan", "username": "alex"},
+            "user": {"name": "Alex Morgan", "username": "alex", "role": "salesperson"},
             "workspace": {"name": "Northstar", "plan": "free"},
         }
         self.assertEqual(login.json(), expected)
@@ -124,3 +126,8 @@ class DemoTests(TestCase):
         self.assertFalse(get_user_model().objects.exists())
         self.assertFalse(Workspace.objects.exists())
         self.assertFalse(Lead.objects.exists())
+
+    def test_command_does_not_grant_team_access_to_a_preexisting_workspace(self):
+        seed_demo(username="sam", password="old-demo", workspace_name="Summit", leads=[])
+        call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(Workspace.objects.get(name="Summit").members.count(), 1)

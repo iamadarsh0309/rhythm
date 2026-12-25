@@ -423,7 +423,7 @@ dialog.menu { width: min(292px, 90%); background: var(--sidebar); margin: 0 auto
   box-shadow: 0 0 0 3px #eeedff;
 }
 .form-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.lead-form .form-actions { border-top: 1px solid var(--line); padding-top: 21px; margin-top: 6px; }
+.lead-form .form-actions { flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 21px; margin-top: 6px; }
 .identity { display: flex; align-items: center; gap: 14px; }
 .identity .avatar { width: 50px; height: 50px; font-size: 17px; }
 .identity h3 { font-size: 20px; margin-bottom: 6px; overflow-wrap: anywhere; }
@@ -440,6 +440,7 @@ dialog.menu { width: min(292px, 90%); background: var(--sidebar); margin: 0 auto
 .properties dt { display: flex; align-items: center; gap: 9px; color: var(--muted); }
 .properties dt svg { width: 15px; height: 15px; }
 .properties dd { overflow-wrap: anywhere; font-weight: 480; }
+.lead-form .properties { row-gap: 6px; padding: 12px 0; border: 0; }
 .properties .source { font-size: inherit; }
 .properties .source > * { display: none; }
 .history { padding-top: 23px; }
